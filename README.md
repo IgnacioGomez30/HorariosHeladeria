@@ -45,3 +45,43 @@ La versión 1 conserva personas, revisiones de configuración y reglas personale
 Al actualizar una base existente, el migrador toma la reserva de escritura y guarda una copia previa `.hhbackup` con `manifest.json` y `schedule.sqlite`. Comprueba la integridad de SQLite, las claves foráneas, la identidad del conjunto y el SHA-256 de la imagen empaquetada. Los cambios de esquema y su historial se confirman en una sola transacción. Si la migración falla, se puede reintentar desde el estado anterior y la copia verificada queda en el directorio de ese modo.
 
 Desde la raíz, `uv run --locked python -m pytest -q` ejecuta F1 y B04 juntas. Las pruebas en `tests/integracion/` usan directorios temporales y reproducen una reapertura, una migración desde v1, errores de copia y de SQL y la terminación abrupta del proceso migrador.
+
+## B05 · Validación manual
+
+`heladeria.validacion.validar` recibe las fechas operativas del período (fin exclusivo), las fichas efectivas de las personas, el calendario conservado y las casillas propuestas. Cada propuesta reemplaza la casilla completa de esa persona y fecha. El informe se calcula en memoria y conserva los hallazgos individuales, incluso si coexisten una infracción demostrada y datos pendientes.
+
+Por ejemplo, este martes se propone un franco y se registra una indisponibilidad de día civil completo. La jornada conservada del lunes termina el martes a la 01:00.
+
+```python
+from datetime import date, time
+
+from heladeria.dominio.disponibilidad import Indisponibilidad
+from heladeria.dominio.francos import Casilla, EstadoCasilla
+from heladeria.dominio.personas import Persona, Rol
+from heladeria.dominio.tiempo import Intervalo, minuto_local
+from heladeria.validacion import Estado, ReglasValidacion, validar
+from heladeria.validacion.autorizaciones import Autorizaciones, ReglaFisica
+
+lunes, martes, miercoles = date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 2)
+a = Persona("Demo Alba", Rol.EMPLEADO, lunes, id="A")
+bloque = Intervalo(minuto_local(lunes, time(19)), minuto_local(martes, time(1)))
+cierre = Casilla(a.id, lunes, EstadoCasilla.TRABAJO, a.jornada(lunes, (bloque,)))
+franco = Casilla(a.id, martes, EstadoCasilla.FRANCO_FIJO)
+permiso = ReglaFisica.indisponible("permiso-A", Indisponibilidad.dia_completo(a.id, martes))
+
+informe = validar(
+    martes, miercoles, personas=(a,), conservadas=(cierre,), propuestas=(franco,),
+    reglas=ReglasValidacion(autorizaciones=Autorizaciones(fisicas=(permiso,))),
+    vecinos_completos=True,
+)
+assert informe.estado is Estado.INCUMPLE
+assert informe.hallazgos[0].franja == Intervalo(minuto_local(martes, time(0)), bloque.fin)
+```
+
+La persona que llama debe aportar todos los bloques que puedan tocar las ventanas físicas, las jornadas vecinas relevantes por persona y las fechas que abarcan las cuotas o los límites. `vecinos_completos=False` indica que la carga física está incompleta. Una regla de descanso requiere evidencia de la jornada contigua, del borde de actividad o de inactividad acreditada durante la ventana necesaria.
+
+`reglas=None` indica que falta identificar las políticas aplicables. En un perfil explícito, las colecciones vacías indican que esa familia no aplica al caso. Se pueden declarar reglas de disponibilidad, patrones autorizados, descanso, límites de minutos, cupos, rachas y cobertura por franja. Las franjas sin demanda deben tener mínimos explícitos de cero. Un objetivo preferente puede generar un aviso con el desvío observado.
+
+El estado del informe es **incumple** si hay una infracción probada, **faltan datos** si hay comprobaciones pendientes y **cumple** cuando se satisfacen todas las reglas obligatorias declaradas. Los intervalos de los hallazgos usan la misma representación semiabierta en minutos UTC que las jornadas. Para mostrar sus extremos en Mendoza se usa `fecha_hora_local`.
+
+La suite se ejecuta con `uv run --locked python -m pytest -q`. Los dos casos de aceptación están en [las pruebas de validación manual](tests/integracion/test_b05_validacion_manual.py).

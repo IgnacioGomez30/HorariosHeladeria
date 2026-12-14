@@ -40,7 +40,7 @@ with TemporaryDirectory() as carpeta:
         assert persona_por_id(conexion, persona.id, revision) == persona
 ```
 
-La versión 1 conserva personas, revisiones de configuración y reglas personales de cupos de franco y metas de minutos. La versión 2 incorpora casillas materializadas y sus bloques con minutos UTC, desfases locales y etiqueta de la persona al guardarlas. Una casilla guardada se consulta por su ID. La confirmación de un calendario corresponde a B06.
+La versión 1 conserva personas, revisiones de configuración y reglas personales de cupos de franco y metas de minutos. La versión 2 incorpora casillas materializadas y sus bloques con minutos UTC, desfases locales y etiqueta de la persona al guardarlas. Una casilla guardada se consulta por su ID. La versión 3 incorpora los borradores, fijaciones y revisiones confirmadas de B06.
 
 Al actualizar una base existente, el migrador toma la reserva de escritura y guarda una copia previa `.hhbackup` con `manifest.json` y `schedule.sqlite`. Comprueba la integridad de SQLite, las claves foráneas, la identidad del conjunto y el SHA-256 de la imagen empaquetada. Los cambios de esquema y su historial se confirman en una sola transacción. Si la migración falla, se puede reintentar desde el estado anterior y la copia verificada queda en el directorio de ese modo.
 
@@ -85,3 +85,37 @@ La persona que llama debe aportar todos los bloques que puedan tocar las ventana
 El estado del informe es **incumple** si hay una infracción probada, **faltan datos** si hay comprobaciones pendientes y **cumple** cuando se satisfacen todas las reglas obligatorias declaradas. Los intervalos de los hallazgos usan la misma representación semiabierta en minutos UTC que las jornadas. Para mostrar sus extremos en Mendoza se usa `fecha_hora_local`.
 
 La suite se ejecuta con `uv run --locked python -m pytest -q`. Los dos casos de aceptación están en [las pruebas de validación manual](tests/integracion/test_b05_validacion_manual.py).
+
+
+## B06 · Circuito manual persistente
+
+Con una conexión de `abrir_base`, el caso de uso `Horarios(HorariosSQLite(conexion), resolver)`
+ofrece las operaciones del circuito manual. `resolver` recibe la revisión de configuración,
+el alcance y el calendario combinado, y entrega las reglas tipadas de B05 y la evidencia
+sobre vecinos. Puede consultar las reglas de B04 por la revisión recibida. Una fuente sin
+reglas resueltas entrega `reglas=None`. Para una familia que no aplica, se usa su colección
+vacía dentro del perfil resuelto. El resolvedor solo lee insumos y se ejecuta dentro de la
+transacción de confirmación.
+
+1. `abrir_borrador()` parte del vigente. `autosalvar(id, generacion, *ediciones)`
+   guarda un comando atómico. Cada comando puede editar una casilla, fijarla, fijar
+   un bloque exacto o quitar explícitamente esas fijaciones. Un lote permite aplicar
+   el comando a varias fechas. `deshacer` y `rehacer` operan por comando.
+2. `borradores()` enumera los guardados y `recuperar(id)` lee su estado materializado.
+   `vigente()` devuelve el ID y calendario publicados. `historico(revision)` consulta
+   una revisión anterior. Las presentaciones congeladas y sus orígenes se consultan
+   mediante `HorariosSQLite.presentado`.
+3. Construir una `SolicitudConfirmacion` con ID de intento, ID de borrador,
+   generación y fechas autorizadas con fin exclusivo. `previsualizar` devuelve un
+   informe sin publicar. `confirmar` vuelve a validar y devuelve el ID publicado.
+   Ante `ConfirmacionRechazada`, su atributo `informe` muestra los hallazgos.
+   Repetir la misma solicitud recupera el mismo ID publicado.
+4. Si solo cambió la configuración, `revisar_configuracion` actualiza la base de
+   reglas del borrador y la confirmación exige otra validación. `evaluar_vigente`
+   muestra el impacto de las reglas actuales sin modificar el histórico. Si cambió
+   la cabeza del horario, recuperar el borrador y comparar con el vigente antes de
+   volver a aplicar ediciones sobre una base nueva.
+
+Si una confirmación cubre parte de un borrador, el resto de sus comandos activos queda
+guardado en un nuevo borrador sobre la cabeza recién publicada. Las reglas y criterios
+verificados figuran en el [registro de B06](docs/21_RESULTADOS_B06.md).

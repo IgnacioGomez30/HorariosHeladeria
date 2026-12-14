@@ -75,6 +75,12 @@ def persona_por_id(con: Connection, persona_id: str, revision: str | None = None
     return _leer_ficha(*fila) if fila else None
 
 
+def personas_en_revision(con: Connection, revision: str | None) -> tuple[Persona, ...]:
+    return tuple(_leer_ficha(*fila) for fila in con.execute(
+        _FICHAS + " ORDER BY v.scope_id", (revision,)
+    ))
+
+
 def guardar_persona(con: Connection, persona: Persona) -> str:
     with escritura(con):
         cabeza = _cabeza(con)

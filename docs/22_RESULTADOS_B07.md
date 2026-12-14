@@ -40,14 +40,27 @@ base temporal descartable y personas sintéticas. [Semana confirmada](evidencia-
 
 | Plataforma | Evidencia |
 |---|---|
-| Linux x86_64 | 140 aprobadas, 0 fallidas, 0 omitidas en Qt nativo `xcb` sobre X11 virtual. Repetición con la misma cuenta en Qt `offscreen`. |
-| Windows | 139 aprobadas, 0 fallidas, 0 omitidas en la [primera ejecución de Actions](https://github.com/IgnacioGomez30/HorariosHeladeria/actions/runs/49184268346), con Qt nativo en Windows Server 2025 AMD64 (build 26100). La auditoría añadió una regresión posterior sobre el primer autoguardado. |
+| Linux x86_64 | 140 aprobadas, 0 fallidas, 0 omitidas en Qt nativo `xcb` sobre X11 virtual. Repetición con 140 aprobadas en Qt `offscreen` en un espacio de red aislado, con solo loopback y sin ruta de salida. |
+| Windows | 140 aprobadas, 0 fallidas, 0 omitidas en la [ejecución de Actions de 6e64a6c](https://github.com/IgnacioGomez30/HorariosHeladeria/actions/runs/49184595510), con Qt nativo en Windows Server 2025 AMD64, build 26100. |
 
 Entorno Linux x86_64 con CPython 3.12.14, SQLite 3.53.1, tzdata IANA 2026b
 y uv 0.13.9. Se fijan PySide6 Essentials 6.11.1 y su dependencia Shiboken6 6.11.1. Los widgets
 y QTest están en Essentials. El dominio y la validación siguen sin depender de Qt.
 La ejecución se comprueba con `uv run --offline --locked python -m pytest -q`
-después de sincronizar la instalación.
+después de sincronizar la instalación. En Windows, el workflow usa el plugin
+nativo `windows` y ejecuta el arranque, la confirmación y la reapertura en dos
+procesos sobre una ruta sintética con espacios y tildes. El caso verifica 360 min
+para un turno de 19:00 a 01:00 en Mendoza. El ejecutor Windows conservó su red
+disponible. La ausencia de salida de red se probó por separado en Linux.
+
+La auditoría de B07 agregó regresiones para el arranque de un editor desde una
+revisión que cambió antes del guardado, el rollback de la primera edición fallida
+y el regreso a la casilla operativa cuando el conflicto aparece en la madrugada
+civil siguiente. El recorrido comprueba también Tab, flechas, Enter, Escape y
+cancelación de un alcance ya validado antes de confirmar.
+
+Los criterios técnicos de F2 están verificados. La integración de B07 queda
+pendiente en el [PR #5](https://github.com/IgnacioGomez30/HorariosHeladeria/pull/5).
 
 Narrador, escalado en la PC del encargado, instalador y prueba con el responsable
 corresponden a verificaciones posteriores. El modo real queda pendiente de las

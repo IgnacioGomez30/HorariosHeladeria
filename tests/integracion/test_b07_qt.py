@@ -169,6 +169,11 @@ def test_T05_T19_recorrido_qt_por_teclado_guarda_reabre_y_confirma(qt, tmp_path)
         assert tabla.rowCount() == 1
         tabla.setCurrentCell(0, 1)
         tabla.setFocus()
+        boton_editar = control(ventana, QPushButton, "editarCasilla")
+        QTest.keyClick(tabla, Qt.Key.Key_Tab)
+        assert boton_editar.hasFocus()
+        QTest.keyClick(boton_editar, Qt.Key.Key_Backtab)
+        assert tabla.hasFocus()
         QTest.keyClick(tabla, Qt.Key.Key_Right)
         assert tabla.currentColumn() == 2
         QTest.keyClick(tabla, Qt.Key.Key_Left)
@@ -197,6 +202,16 @@ def test_T05_T19_recorrido_qt_por_teclado_guarda_reabre_y_confirma(qt, tmp_path)
         selector.setCurrentIndex(selector.findData(borrador.id))
         assert tabla.item(0, 1).text() == contenido
         vigente_previo = agenda.vigente()[0]
+
+        def cancelar_revision(revision):
+            control(revision, QDateEdit, "hastaConfirmacion").setDate(QDate(2030, 4, 1))
+            clic(revision, "validarAlcance")
+            assert control(revision, QPushButton, "confirmarAlcance").isEnabled()
+            QTest.keyClick(revision, Qt.Key.Key_Escape)
+
+        dialogo(lambda: clic(ventana, "revisarSemana"), cancelar_revision)
+        assert agenda.vigente()[0] == vigente_previo
+        assert agenda.recuperar(borrador.id)[0].publicado is None
         validar(ventana, confirma=True)
         cabeza, calendario = agenda.vigente()
         assert cabeza and cabeza != vigente_previo

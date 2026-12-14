@@ -119,3 +119,32 @@ transacción de confirmación.
 Si una confirmación cubre parte de un borrador, el resto de sus comandos queda
 guardado en un nuevo borrador sobre la cabeza recién publicada. Las reglas y criterios
 verificados figuran en el [registro de B06](docs/21_RESULTADOS_B06.md).
+
+## B07 · Primera interfaz Qt
+
+Instalá las dependencias fijadas con `uv sync --locked`. PySide6 Essentials aporta
+Qt Widgets. El lock también fija Shiboken y la base IANA. Para arrancar sin
+acceso al índice una vez instalado:
+
+```sh
+uv run --offline --locked horarios-heladeria
+```
+
+La aplicación ofrece **Cargar mi local** y **Ver un ejemplo**. También podés
+arrancar directamente con `--real` o `--demo`. La carpeta por defecto es
+`QStandardPaths.AppLocalDataLocation`. `--datos RUTA` permite usar otra carpeta
+local. Cada espacio usa un archivo separado con su modo verificado al abrirlo.
+
+En la demostración, agregá una persona y elegí una fecha futura. Usá las flechas
+en la cuadrícula y Enter o **Editar casilla** para editar. El editor usa fecha
+operativa y fechas civiles explícitas para cada extremo. **Guardar** autosalva el
+comando del borrador. **Vista** permite recuperar un borrador por fecha de guardado
+o volver al vigente. Elegí las fechas inclusivas en **Revisar y confirmar**.
+Primero validá y luego confirmá explícitamente el rango seleccionado.
+
+**Demostración** usa un perfil sintético sin restricciones personales y con
+demanda cero declarada. En **Datos del local** podés crear personas, consultar
+y guardar borradores. La publicación requiere resolver las reglas y el contexto
+reales. Los campos pendientes se indican en la revisión del rango.
+
+La guía de verificación y las capturas están en el [informe de B07](docs/22_RESULTADOS_B07.md).

@@ -59,3 +59,30 @@ El manifiesto completo por revisión simplifica lectura y equidad para el tamañ
 **Verificaciones por capa.** FK/UNIQUE/CHECK protegen identidades y valores locales. El caso de uso y el comprobador independiente protegen invariantes entre filas (bloques de la misma persona en jornadas diferentes, cupos, intersecciones de vigencias, trabajo disponible, cobertura por minuto y ausencia de privados en salidas). Todas las vías de ingreso pasan por el mismo modelo tipado. El validador no consulta las variables internas del solver.
 
 [Índice](00_INDEX.md) · [Dominio](04_DOMAIN_MODEL.md) · [Tiempo](06_TIME_MODEL.md) · [Importación y respaldo](11_IMPORT_EXPORT.md)
+
+
+### Representación SQLite del circuito manual B06
+
+La migración v3 incorpora la FK de la cabeza del horario y conserva las asignaciones
+materializadas de v2 consultables por ID. Una base anterior arranca sin cabeza publicada.
+El manifiesto `revision_cell` conserva la procedencia de cada asignación heredada.
+
+`draft_change` guarda comandos ordenados con sus valores tipados. El valor anterior se
+obtiene reproduciendo los comandos anteriores sobre la revisión base inmutable. El
+cursor marca el último comando activo y la generación aumenta también al deshacer,
+rehacer o actualizar la configuración. Todos los cambios de un autoguardado constituyen
+un paso de deshacer. Una confirmación parcial conserva las ediciones activas exteriores
+en un nuevo borrador. Conserva el orden, los límites de cada comando y los pasos
+exteriores disponibles para rehacer.
+
+`revision_lock` guarda las fijaciones efectivas por revisión y referencia el manifiesto.
+Un valor congelado corresponde a la casilla completa o a un intervalo exacto dentro de
+una jornada. La edición explícita de una fijación futura registra el cambio en el borrador
+y en la revisión que lo publica. Quitar una fijación de bloque o casilla tiene el mismo
+control temporal que agregarla. El reloj se coteja nuevamente al concluir la validación.
+
+La revisión manual almacena en línea la captura versionada de B05, el hash SHA-256,
+la versión de tzdata y las referencias a configuración y cabeza previa. El manifiesto
+de la nueva revisión conserva las asignaciones y fijaciones con las que se validó.
+`schedule_event` registra la publicación atómica y la clave de intento vincula los
+reintentos a la solicitud original. Las capturas del contrato del worker se incorporan en B08.

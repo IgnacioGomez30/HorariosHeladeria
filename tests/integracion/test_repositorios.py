@@ -75,7 +75,7 @@ def test_B04_copia_previa_y_base_migrada_conservan_la_misma_revision(tmp_path, m
             revision = guardar_reglas(con, persona.id, (regla,))
 
     with abrir_base(tmp_path, Modo.DEMO) as con:
-        assert con.execute("PRAGMA user_version").fetchone() == (2,)
+        assert con.execute("PRAGMA user_version").fetchone() == (len(base.MIGRACIONES),)
         assert persona_por_id(con, persona.id, revision) == persona
         assert reglas_de_persona(con, persona.id, regla.clave) == (regla,)
 

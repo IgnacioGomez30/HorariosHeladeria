@@ -3,6 +3,7 @@
 from enum import StrEnum
 from sqlite3 import Connection
 from uuid import UUID
+from .esquema_horarios import crear_horarios
 
 
 def crear_catalogo(con: Connection) -> None:
@@ -80,7 +81,7 @@ def crear_asignaciones(con: Connection) -> None:
     con.execute("CREATE INDEX block_time ON work_block (start_min, end_min)")
 
 
-MIGRACIONES = (crear_catalogo, crear_asignaciones)
+MIGRACIONES = (crear_catalogo, crear_asignaciones, crear_horarios)
 
 
 ID_APLICACION = 0x48484C41  # HHLA, identificador del formato en la cabecera SQLite.
@@ -136,3 +137,8 @@ def verificar_base(conexion: Connection, modo: Modo, version: int) -> None:
             "b.start_min, b.end_min, b.start_offset_min, b.end_offset_min "
             "FROM day_assignment a LEFT JOIN work_block b ON b.assignment_id = a.id LIMIT 1"
         ).fetchone()
+    if version >= 3:
+        for tabla in ("schedule_revision", "draft", "draft_change", "revision_cell",
+                      "revision_lock", "schedule_event"):
+            conexion.execute(f"SELECT * FROM {tabla} LIMIT 1").fetchone()
+        conexion.execute("SELECT schedule_head_id FROM app_state").fetchone()

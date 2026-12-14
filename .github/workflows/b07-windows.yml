@@ -1,0 +1,31 @@
+name: Ensayo Qt en Windows
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  qt-windows:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          version: '0.13.9'
+          enable-cache: false
+      - name: Instalar Python y dependencias fijadas
+        run: |
+          uv python install 3.12.14
+          uv sync --locked --managed-python
+      - name: Registrar plataforma, SQLite, zona y Qt nativo
+        run: |
+          uv --version
+          uv run --offline --locked --managed-python python -c "import platform, sqlite3, sys; from PySide6 import __version__; from PySide6.QtWidgets import QApplication; from heladeria.dominio.tiempo import ZONA_LOCAL, VERSION_IANA; app = QApplication([]); print(platform.platform(), platform.machine(), sys.version); print('SQLite', sqlite3.sqlite_version, 'tzdata IANA', VERSION_IANA, ZONA_LOCAL, 'PySide6', __version__, 'Qt', app.platformName()); assert app.platformName() == 'windows'"
+      - name: Ejecutar suite desde la instalación local
+        run: uv run --offline --locked --managed-python python -m pytest -q

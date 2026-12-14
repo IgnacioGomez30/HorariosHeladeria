@@ -1,9 +1,12 @@
 [project]
 name = "horarios-heladeria"
 version = "0.1.0"
-description = "Dominio de horarios y francos de la heladería"
+description = "Aplicación local de horarios y francos de la heladería"
 requires-python = ">=3.12,<3.13"
-dependencies = ["tzdata==2026.2"]
+dependencies = ["PySide6-Essentials==6.11.1", "tzdata==2026.2"]
+
+[project.scripts]
+horarios-heladeria = "heladeria.__main__:main"
 
 [dependency-groups]
 dev = ["pytest==8.4.2"]

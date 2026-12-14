@@ -250,16 +250,20 @@ class Horarios:
         return borrador
 
     def autosalvar(self, identificador: str, generacion: int, *ediciones: Edicion) -> Borrador:
-        if not ediciones:
-            raise ValueError("Indicá al menos una edición.")
         with self.almacen.transaccion():
             borrador = self._esperado(identificador, generacion)
-            ahora = self.reloj()
-            calendario = self._materializar(borrador)
-            for edicion in ediciones:
-                calendario.aplicar(edicion, _minuto(ahora))
-            self.almacen.guardar(borrador, ediciones, ahora)
-            return self.almacen.borrador(identificador)
+            return self._guardar_ediciones(borrador, self.reloj(), ediciones)
+
+    def _guardar_ediciones(self, borrador: Borrador, ahora: datetime,
+                           ediciones: tuple[Edicion, ...]) -> Borrador:
+        if not ediciones:
+            raise ValueError("Indicá al menos una edición.")
+        calendario = self._materializar(borrador)
+        corte = _minuto(ahora)
+        for edicion in ediciones:
+            calendario.aplicar(edicion, corte)
+        self.almacen.guardar(borrador, ediciones, ahora)
+        return self.almacen.borrador(borrador.id)
 
     def deshacer(self, identificador: str, generacion: int) -> Borrador:
         return self._mover(identificador, generacion, -1)

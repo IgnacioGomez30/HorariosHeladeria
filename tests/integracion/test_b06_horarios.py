@@ -385,3 +385,68 @@ def test_T09_nueva_regla_de_configuracion_identifica_impacto_sin_reescribir_vige
         assert (hallazgo.regla, hallazgo.esperado, hallazgo.observado) == (clave, 70, 60)
         assert servicio.vigente()[0] == rev
         assert servicio.historico(rev).casillas[CLAVE] == jornada
+
+
+def test_T29_reparar_bloque_futuro_de_jornada_partida_despues_de_medianoche(tmp_path):
+    primero = tramo(DIA, (23, 0), (0, 30), SIG)
+    segundo = tramo(SIG, (1, 0), (2, 0))
+    ajustado = tramo(SIG, (1, 0), (2, 30))
+    fijado = Fijacion(CLAVE, segundo)
+    inicial = trabajo(DIA, primero, segundo)
+    with abrir_base(tmp_path, Modo.DEMO) as con:
+        guardar_persona(con, A)
+        servicio = manual(con)
+        b = editar(servicio, inicial)
+        b = servicio.autosalvar(b.id, b.generacion, Edicion(CLAVE, fijado))
+        rev = servicio.confirmar(intento(b, "anterior"))
+        en_curso = manual(con, reloj=lambda: datetime(2027, 2, 1, 3, 15, tzinfo=UTC))
+        b = en_curso.abrir_borrador()
+        with pytest.raises(CambioProtegido, match="fijación"):
+            en_curso.autosalvar(b.id, b.generacion, Edicion.casilla(trabajo(DIA, primero, ajustado)))
+        b = en_curso.autosalvar(
+            b.id, b.generacion, Edicion(CLAVE, fijado, quitar=True),
+            Edicion.casilla(trabajo(DIA, primero, ajustado)),
+        )
+        en_curso.confirmar(intento(b))
+        assert en_curso.historico(rev).casillas[CLAVE] == inicial
+        assert en_curso.vigente()[1].casillas[CLAVE] == trabajo(DIA, primero, ajustado)
+
+
+def test_T40_confirmacion_parcial_conserva_pasos_exteriores_y_rama_de_rehacer(tmp_path):
+    with abrir_base(tmp_path, Modo.DEMO) as con:
+        guardar_persona(con, A)
+        servicio = manual(con)
+        b = editar(servicio, franco(), franco(SIG))
+        b = servicio.autosalvar(b.id, b.generacion, Edicion.casilla(franco(FIN)))
+        b = servicio.autosalvar(b.id, b.generacion, Edicion.casilla(
+            franco(SIG, EstadoCasilla.FRANCO_ROTATIVO)))
+        b = servicio.deshacer(b.id, b.generacion)
+        rev = servicio.confirmar(intento(b))
+    with abrir_base(tmp_path, Modo.DEMO) as con:
+        servicio = manual(con)
+        [exterior] = servicio.borradores()
+        assert exterior.base == rev
+        assert exterior.cursor == 2
+        assert servicio.recuperar(exterior.id)[1].casillas[(A.id, SIG)] == franco(SIG)
+        exterior = servicio.deshacer(exterior.id, exterior.generacion)
+        assert (A.id, FIN) not in servicio.recuperar(exterior.id)[1].casillas
+        assert (A.id, SIG) in servicio.recuperar(exterior.id)[1].casillas
+        exterior = servicio.rehacer(exterior.id, exterior.generacion)
+        exterior = servicio.rehacer(exterior.id, exterior.generacion)
+        assert servicio.recuperar(exterior.id)[1].casillas[(A.id, SIG)].estado is EstadoCasilla.FRANCO_ROTATIVO
+        assert servicio.vigente()[1].casillas == {CLAVE: franco()}
+
+
+def test_previsualizar_y_confirmar_rechazan_alcance_sin_cambios(tmp_path):
+    with abrir_base(tmp_path, Modo.DEMO) as con:
+        guardar_persona(con, A)
+        servicio = manual(con)
+        rev = servicio.confirmar(intento(editar(servicio, franco()), "anterior"))
+        solicitud = intento(servicio.abrir_borrador())
+        informe = servicio.previsualizar(solicitud)
+        assert informe.estado is Estado.FALTAN_DATOS
+        assert {h.regla for h in informe.hallazgos} == {"alcance.sin_cambios"}
+        with pytest.raises(ConfirmacionRechazada) as error:
+            servicio.confirmar(solicitud)
+        assert error.value.informe == informe
+        assert servicio.vigente()[0] == rev

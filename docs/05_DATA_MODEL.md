@@ -72,7 +72,8 @@ obtiene reproduciendo los comandos anteriores sobre la revisión base inmutable.
 cursor marca el último comando activo y la generación aumenta también al deshacer,
 rehacer o actualizar la configuración. Todos los cambios de un autoguardado constituyen
 un paso de deshacer. Una confirmación parcial conserva las ediciones activas exteriores
-en un nuevo borrador, como un comando recuperable.
+en un nuevo borrador. Conserva el orden, los límites de cada comando y los pasos
+exteriores disponibles para rehacer.
 
 `revision_lock` guarda las fijaciones efectivas por revisión y referencia el manifiesto.
 Un valor congelado corresponde a la casilla completa o a un intervalo exacto dentro de

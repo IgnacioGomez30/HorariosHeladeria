@@ -114,9 +114,8 @@ def _comprobar_fijacion(fijacion: Fijacion, valor: Casilla | Intervalo, corte: i
     fecha = fijacion.clave[1]
     bloques = (valor,) if isinstance(valor, Intervalo) else _bloques(valor)
     inicio = bloques[0].inicio if bloques else dia_civil(fecha).inicio
-    if dia_civil(fecha).fin <= corte or inicio <= corte:
+    if inicio <= corte:
         raise CambioProtegido(f"La fijación de {fijacion.clave} afecta un valor iniciado.")
-
 
 
 def _bloques(casilla: Casilla | None) -> tuple[Intervalo, ...]:
@@ -132,12 +131,16 @@ def _valor_fijado(casilla: Casilla | None, fijacion: Fijacion) -> Casilla | Inte
 def comprobar_transicion(clave: Clave, anterior: Casilla | None, nueva: Casilla, corte: int | None) -> None:
     if corte is None or anterior == nueva:
         return
-    if dia_civil(clave[1]).fin <= corte:
-        raise CambioProtegido(f"La fecha operativa {clave[1]} ya pasó.")
     iniciados_antes = tuple(b for b in _bloques(anterior) if b.inicio <= corte)
     iniciados_despues = tuple(b for b in _bloques(nueva) if b.inicio <= corte)
     if iniciados_antes != iniciados_despues:
         raise CambioProtegido(f"La edición altera bloques ya iniciados de {clave}.")
+    if dia_civil(clave[1]).fin <= corte:
+        # Una jornada de ayer puede seguir en curso después de la medianoche,
+        # incluso en la pausa antes de su próximo bloque publicado.
+        partida_en_curso = iniciados_antes and any(b.inicio > corte for b in _bloques(anterior))
+        if not partida_en_curso:
+            raise CambioProtegido(f"La fecha operativa {clave[1]} ya pasó.")
 
 
 def comprobar_publicacion(anterior: Calendario, nuevo: Calendario, corte: int) -> None:
@@ -315,7 +318,16 @@ class Horarios:
             nuevo = self._materializar(borrador, solicitud)
             comprobar_publicacion(anterior, nuevo, _minuto(self.reloj()))
             informe, _ = self._comprobar(estado, anterior, nuevo, solicitud.desde, solicitud.hasta)
+            return self._con_cambios(informe, anterior, nuevo, solicitud.desde)
+
+    @staticmethod
+    def _con_cambios(informe: Informe, anterior: Calendario, nuevo: Calendario, fecha: date) -> Informe:
+        if anterior != nuevo:
             return informe
+        return Informe((*informe.hallazgos, Hallazgo(
+            Estado.FALTAN_DATOS, "alcance.sin_cambios",
+            "El rango autorizado no contiene cambios efectivos.", fecha=fecha,
+        )))
 
     @staticmethod
     def _comprobar_base(borrador: Borrador, estado: EstadoAlmacen) -> None:
@@ -336,6 +348,7 @@ class Horarios:
             nuevo = self._materializar(borrador, solicitud)
             comprobar_publicacion(anterior, nuevo, _minuto(self.reloj()))
             informe, contexto = self._comprobar(estado, anterior, nuevo, solicitud.desde, solicitud.hasta)
+            informe = self._con_cambios(informe, anterior, nuevo, solicitud.desde)
             if informe.estado is not Estado.CUMPLE:
                 raise ConfirmacionRechazada(informe)
             ahora = self.reloj()
@@ -343,6 +356,4 @@ class Horarios:
             comprobar_publicacion(anterior, nuevo, _minuto(ahora))
             if self.almacen.estado() != estado or self.almacen.borrador(borrador.id) != borrador:
                 raise ConflictoRevision("La base cambió durante la validación.")
-            if anterior == nuevo:
-                raise ValueError("El alcance no contiene cambios efectivos.")
             return self.almacen.publicar(solicitud, borrador, estado, anterior, nuevo, contexto, ahora)

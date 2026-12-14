@@ -30,3 +30,18 @@ se verificaron en su componente manual: la interfaz Qt y el ensayo Windows
 corresponden a B07, las capturas del worker a B08, la equidad a B11, la reparación
 automática a B13 y el intercambio a B15–B16. El ejemplo del resolvedor tipado
 se prueba con perfiles sintéticos y reglas persistidas de B04.
+
+## Auditoría previa a la integración
+
+Se volvió a instalar el entorno desde el lock en un clon limpio de `e1c0f30`.
+La suite aprobó 120 pruebas. Se revisaron la transacción de publicación, el rollback,
+el reintento por identidad de solicitud, la exclusión de escritores, las revisiones
+obsoletas, el historial efectivo y el alcance de los datos de captura. La captura
+conserva referencias de configuración local, intervalos y reglas tipadas. Los nombres
+históricos permanecen en las asignaciones locales y se usan datos sintéticos en Git.
+
+La revisión encontró tres diferencias observables. T29 rechazaba reparar un bloque
+futuro de una jornada partida en curso al pasar la medianoche. La confirmación
+parcial agrupaba los cambios exteriores en un solo paso y perdía su rama de rehacer.
+La previsualización podía aprobar un alcance sin cambios efectivos. Se corrigieron
+los tres casos y se agregaron regresiones. La suite previa a integrar aprobó 123 pruebas.

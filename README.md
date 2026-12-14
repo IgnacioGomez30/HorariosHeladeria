@@ -116,6 +116,6 @@ transacción de confirmación.
    la cabeza del horario, recuperar el borrador y comparar con el vigente antes de
    volver a aplicar ediciones sobre una base nueva.
 
-Si una confirmación cubre parte de un borrador, el resto de sus comandos activos queda
+Si una confirmación cubre parte de un borrador, el resto de sus comandos queda
 guardado en un nuevo borrador sobre la cabeza recién publicada. Las reglas y criterios
 verificados figuran en el [registro de B06](docs/21_RESULTADOS_B06.md).

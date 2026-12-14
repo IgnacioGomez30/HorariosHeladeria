@@ -252,10 +252,27 @@ class HorariosSQLite:
         ).rowcount
         if cerradas != 1:
             raise ConflictoRevision("Cambió el borrador.")
-        # Las ediciones exteriores siguen recuperables, sobre la nueva cabeza.
-        exteriores = tuple(e for e in self.cambios(borrador)
-                           if not solicitud.desde <= e.clave[1] < solicitud.hasta)
-        if exteriores:
-            restante = self.crear(self.estado(), ahora)
-            self.guardar(restante, exteriores, ahora)
+        self._trasladar_exteriores(solicitud, borrador, ahora)
         return revision
+
+    def _trasladar_exteriores(self, solicitud: SolicitudConfirmacion,
+                              borrador: Borrador, ahora: datetime) -> None:
+        parametros = (borrador.id, solicitud.desde.isoformat(), solicitud.hasta.isoformat())
+        pasos = self.con.execute("""
+            SELECT DISTINCT step FROM draft_change
+            WHERE draft_id = ? AND (op_date < ? OR op_date >= ?) ORDER BY step
+        """, parametros).fetchall()
+        if not pasos:
+            return
+        restante = self.crear(self.estado(), ahora)
+        # Compactar los pasos proyectados al alcance exterior. Los pasos
+        # deshechos permanecen después del cursor para que se puedan rehacer.
+        self.con.execute("""
+            INSERT INTO draft_change (draft_id, seq, step, person_id, op_date, kind, value_json)
+            SELECT ?, row_number() OVER (ORDER BY seq), dense_rank() OVER (ORDER BY step),
+                   person_id, op_date, kind, value_json
+            FROM draft_change
+            WHERE draft_id = ? AND (op_date < ? OR op_date >= ?)
+        """, (restante.id, *parametros))
+        cursor = sum(paso <= borrador.cursor for paso, in pasos)
+        self.mover(restante, cursor, ahora)

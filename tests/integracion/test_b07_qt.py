@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from heladeria.aplicacion.agenda import ErrorPersistencia
-from heladeria.aplicacion.horarios import ContextoManual, Edicion
+from heladeria.aplicacion.horarios import ContextoManual, Edicion, SolicitudConfirmacion
 from heladeria.dominio.disponibilidad import Indisponibilidad
 from heladeria.dominio.francos import Casilla, EstadoCasilla
 from heladeria.infraestructura.agenda import abrir_agenda
@@ -233,6 +233,18 @@ def test_T07_disponibilidad_qt_localiza_conflicto_con_fecha_y_hora(qt, tmp_path)
         assert "Demo Alba" in detalle
         assert "00:00" in detalle and "01:00" in detalle
         assert "ausencia-demo" in detalle
+        assert "Jornada del 01/04/2030" in detalle
+
+        def localizar(revision):
+            control(revision, QDateEdit, "hastaConfirmacion").setDate(QDate(2030, 4, 1))
+            clic(revision, "validarAlcance")
+            lista = control(revision, QListWidget, "hallazgos")
+            assert "ausencia-demo" in lista.currentItem().text()
+            clic(revision, "irHallazgo")
+
+        grilla(ventana).setCurrentCell(0, 2)
+        dialogo(lambda: clic(ventana, "revisarSemana"), localizar)
+        assert grilla(ventana).currentColumn() == 1
         assert agenda.vigente()[0] is None
         assert len(agenda.borradores()) == 1
         ventana.close()
@@ -273,7 +285,7 @@ def test_T35_editor_conserva_campos_tras_fallo_de_autoguardado(qt, tmp_path, mon
         ventana = nueva_ventana(agenda)
         alta(ventana)
         grilla(ventana).setCurrentCell(0, 1)
-        autocopia = agenda.autosalvar
+        autocopia = agenda.autosalvar_en_nuevo
         fallos = []
 
         def falla_una_vez(*args, **kwargs):
@@ -282,7 +294,7 @@ def test_T35_editor_conserva_campos_tras_fallo_de_autoguardado(qt, tmp_path, mon
                 raise ErrorPersistencia("Fallo sintético") from OSError("Fallo de disco")
             return autocopia(*args, **kwargs)
 
-        monkeypatch.setattr(agenda, "autosalvar", falla_una_vez)
+        monkeypatch.setattr(agenda, "autosalvar_en_nuevo", falla_una_vez)
 
         def editar(editor):
             elegir_estado(editor, EstadoCasilla.FRANCO_FIJO)
@@ -291,6 +303,7 @@ def test_T35_editor_conserva_campos_tras_fallo_de_autoguardado(qt, tmp_path, mon
             assert control(editor, QComboBox, "casilla_estado").currentData() == EstadoCasilla.FRANCO_FIJO.value
             assert control(editor, QLabel, "error_editor").text()
             assert agenda.vigente()[0] is None
+            assert agenda.borradores() == ()
 
             def conservar(mensaje):
                 assert mensaje.objectName() == "confirmar_descartar_entrada"
@@ -463,4 +476,46 @@ def test_T02_editor_rechaza_medianoche_cero_sin_perder_entrada(qt, tmp_path):
         dialogo(lambda: clic(ventana, "editarCasilla"), corregir)
         texto = tabla.item(0, 1).text()
         assert "00:00" in texto and "+1" in texto
+        ventana.close()
+
+
+def test_T40_editor_desde_vigente_no_aplica_sobre_una_cabeza_que_cambio(qt, tmp_path):
+    with abrir_agenda(tmp_path, "DEMO", reloj=lambda: RELOJ) as agenda:
+        ventana = nueva_ventana(agenda)
+        alta(ventana)
+        persona = agenda.cargar_semana(LUNES).filas[0].persona
+        revision = None
+
+        def editar(editor):
+            nonlocal revision
+            otro = agenda.abrir_borrador()
+            otro = agenda.autosalvar(otro.id, otro.generacion, Edicion.casilla(
+                Casilla(persona.id, LUNES, EstadoCasilla.FRANCO_FIJO),
+            ))
+            revision = agenda.confirmar(SolicitudConfirmacion(
+                "otra-edicion", otro.id, otro.generacion, LUNES, MARTES,
+            ))
+            elegir_estado(editor, EstadoCasilla.FRANCO_ROTATIVO)
+            clic(editor, "guardar_casilla")
+            assert editor.isVisible()
+            assert "Cambió el horario" in control(editor, QLabel, "error_editor").text()
+            assert control(editor, QComboBox, "casilla_estado").currentData() == EstadoCasilla.FRANCO_ROTATIVO.value
+
+            def descartar(mensaje):
+                assert mensaje.objectName() == "confirmar_descartar_entrada"
+                for boton in mensaje.buttons():
+                    if "Descartar" in boton.text():
+                        QTest.mouseClick(boton, Qt.MouseButton.LeftButton)
+                        return
+                pytest.fail("Falta la acción explícita de descartar")
+
+            dialogo(lambda: QTest.keyClick(editor, Qt.Key.Key_Escape), descartar)
+
+        grilla(ventana).setCurrentCell(0, 1)
+        dialogo(lambda: clic(ventana, "editarCasilla"), editar)
+        assert agenda.borradores() == ()
+        cabeza, calendario = agenda.vigente()
+        assert cabeza == revision
+        assert calendario.casillas[persona.id, LUNES].estado is EstadoCasilla.FRANCO_FIJO
+        assert grilla(ventana).item(0, 1).text() == "Franco fijo"
         ventana.close()

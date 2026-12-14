@@ -157,6 +157,10 @@ def test_T35_error_de_guardado_tiene_resultado_explicito_y_preserva_el_borrador(
         edicion = Edicion.casilla(replace(franco(), estado=EstadoCasilla.FRANCO_FIJO))
         with pytest.raises(ErrorPersistencia, match="Reintentá"):
             agenda.autosalvar(guardado.id, guardado.generacion, edicion)
+        estado_visible = agenda.cargar_semana(LUNES).estado
+        with pytest.raises(ErrorPersistencia, match="Reintentá"):
+            agenda.autosalvar_en_nuevo(estado_visible, edicion)
+        assert agenda.borradores() == (guardado,)
         semana = agenda.cargar_semana(LUNES, guardado.id)
         assert semana.borrador == guardado
         assert semana.filas[0].celdas[0].casilla == franco()

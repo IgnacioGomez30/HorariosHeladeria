@@ -62,6 +62,8 @@ def _texto_hallazgo(hallazgo, nombres) -> str:
     if hallazgo.franja:
         inicio, fin = (fecha_hora_local(b) for b in (hallazgo.franja.inicio, hallazgo.franja.fin))
         datos.append(f"{inicio:%d/%m %H:%M}–{fin:%d/%m %H:%M}")
+    if hallazgo.fecha_operativa and hallazgo.fecha_operativa != hallazgo.fecha:
+        datos.append(f"Jornada del {_fecha(hallazgo.fecha_operativa)}")
     datos.append(hallazgo.detalle)
     datos.append(f"Regla {hallazgo.regla}")
     if hallazgo.esperado is not None and hallazgo.observado is not None:
@@ -77,6 +79,7 @@ class RevisionSemanal(QDialog):
         self.solicitud = None
         self.informe = None
         self.publicada = None
+        self.obsoleta = False
         self.destino = None
         self.setObjectName("revisionSemanal")
         self.setWindowTitle("Revisar y confirmar horario")
@@ -150,8 +153,9 @@ class RevisionSemanal(QDialog):
         nombres = {fila.persona_id: fila.etiqueta for fila in self.semana.filas}
         for hallazgo in informe.hallazgos:
             item = QListWidgetItem(_texto_hallazgo(hallazgo, nombres))
-            if hallazgo.persona_id and hallazgo.fecha:
-                item.setData(Qt.ItemDataRole.UserRole, (hallazgo.persona_id, hallazgo.fecha))
+            fecha_casilla = hallazgo.fecha_operativa or hallazgo.fecha
+            if hallazgo.persona_id and fecha_casilla:
+                item.setData(Qt.ItemDataRole.UserRole, (hallazgo.persona_id, fecha_casilla))
             self.hallazgos.addItem(item)
         if self.semana.pendientes_configuracion:
             for pendiente in self.semana.pendientes_configuracion:
@@ -163,6 +167,7 @@ class RevisionSemanal(QDialog):
             self.hallazgos.setFocus()
 
     def _error(self, error):
+        self.obsoleta = isinstance(error, ConflictoRevision)
         self.estado.setText(str(error))
         self.estado.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.estado.setFocus()
@@ -519,13 +524,20 @@ class VentanaHorarios(QMainWindow):
             return
         # La ficha completa vive en la capa de aplicación.
         persona = fila.persona
+        estado_visible = self.semana.estado
         guardado = False
+        obsoleto = False
 
         def guardar(ediciones):
-            nonlocal b, guardado
-            if b is None:
-                b = self.agenda.abrir_borrador()
-            b = self.agenda.autosalvar(b.id, b.generacion, *ediciones)
+            nonlocal b, guardado, obsoleto
+            try:
+                if b is None:
+                    b = self.agenda.autosalvar_en_nuevo(estado_visible, *ediciones)
+                else:
+                    b = self.agenda.autosalvar(b.id, b.generacion, *ediciones)
+            except ConflictoRevision:
+                obsoleto = True
+                raise
             self.borrador_id = b.id
             guardado = True
 
@@ -535,6 +547,8 @@ class VentanaHorarios(QMainWindow):
         self.activateWindow()
         if resultado == QDialog.DialogCode.Accepted and guardado:
             self._recargar("Edición guardada en el borrador.", fila.persona_id, celda.fecha)
+        elif obsoleto:
+            self._recargar("Vista actualizada después de un conflicto de revisión.", fila.persona_id, celda.fecha)
         self.grilla.setFocus()
 
     def _mover(self, adelante):
@@ -577,7 +591,9 @@ class VentanaHorarios(QMainWindow):
             self._recargar("Revisá la casilla indicada en el informe.", persona, self.fecha)
             self.grilla.setFocus()
             return
-        if dialogo.informe is not None and dialogo.informe.estado is not Estado.CUMPLE:
+        if dialogo.obsoleta:
+            self._recargar("Vista actualizada después de un conflicto de revisión.")
+        elif dialogo.informe is not None and dialogo.informe.estado is not Estado.CUMPLE:
             self.estado.setText("Borrador con pendientes en el rango revisado")
         if self.revisar.isEnabled():
             self.revisar.setFocus()

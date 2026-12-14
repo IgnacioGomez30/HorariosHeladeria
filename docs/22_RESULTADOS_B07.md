@@ -10,7 +10,7 @@ La semana Qt usa el circuito manual de B06 y el validador B05. El punto de entra
 editores consumen `AgendaSemanal`. El adaptador SQLite construye la presentación
 del horario confirmado y entrega errores de persistencia sin rutas ni datos de los
 registros. La UI conserva los campos del editor ante errores y permite reintentar.
-El modo real señala las reglas pendientes. Solo el modo demostración incorpora un
+El primer autoguardado coteja el estado mostrado al abrir el editor y crea el borrador y su primera edición en una sola transacción. El modo real señala las reglas pendientes. Solo el modo demostración incorpora un
 perfil sintético.
 
 ## Trazabilidad
@@ -40,8 +40,8 @@ base temporal descartable y personas sintéticas. [Semana confirmada](evidencia-
 
 | Plataforma | Evidencia |
 |---|---|
-| Linux x86_64 | 139 aprobadas, 0 fallidas, 0 omitidas en Qt nativo `xcb` sobre X11 virtual. Repetición con la misma cuenta en Qt `offscreen`. |
-| Windows | Ensayo automatizado pendiente de ejecución. |
+| Linux x86_64 | 140 aprobadas, 0 fallidas, 0 omitidas en Qt nativo `xcb` sobre X11 virtual. Repetición con la misma cuenta en Qt `offscreen`. |
+| Windows | 139 aprobadas, 0 fallidas, 0 omitidas en la [primera ejecución de Actions](https://github.com/IgnacioGomez30/HorariosHeladeria/actions/runs/49184268346), con Qt nativo en Windows Server 2025 AMD64 (build 26100). La auditoría añadió una regresión posterior sobre el primer autoguardado. |
 
 Entorno Linux x86_64 con CPython 3.12.14, SQLite 3.53.1, tzdata IANA 2026b
 y uv 0.13.9. Se fijan PySide6 Essentials 6.11.1 y su dependencia Shiboken6 6.11.1. Los widgets

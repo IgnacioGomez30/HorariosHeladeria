@@ -69,7 +69,8 @@ def _comprobar_franja(regla: ReglaFisica, jornada: Jornada) -> Iterator[Hallazgo
             tramos = regla.valor.conflictos(recorte)
     for tramo in tramos:
         fecha_civil = fecha_hora_local(tramo.inicio).date()
-        yield Hallazgo(estado, regla.regla, detalle, jornada.persona_id, fecha_civil, tramo)
+        yield Hallazgo(estado, regla.regla, detalle, jornada.persona_id, fecha_civil, tramo,
+                       fecha_operativa=fecha_op)
 
 
 def _admite_patron(fuente: Regla[Patron], persona: Persona, jornada: Jornada, dia: DiaLocal | None) -> bool:

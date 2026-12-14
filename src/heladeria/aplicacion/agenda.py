@@ -11,7 +11,8 @@ from heladeria.dominio.personas import Persona, Rol
 from heladeria.dominio.tiempo import Intervalo, dia_civil, fecha_hora_local
 
 from .horarios import (
-    AlmacenHorarios, Borrador, Clave, EstadoAlmacen, Fijacion, Horarios, ResolverContexto, _minuto,
+    AlmacenHorarios, Borrador, Clave, ConflictoRevision, Edicion, EstadoAlmacen,
+    Fijacion, Horarios, ResolverContexto, _minuto,
 )
 
 
@@ -130,6 +131,18 @@ class AgendaSemanal(Horarios):
     def hoy(self) -> date:
         """Fecha civil de Mendoza, independientemente de la zona del equipo."""
         return fecha_hora_local(_minuto(self.reloj())).date()
+
+    def autosalvar_en_nuevo(self, esperado: EstadoAlmacen, *ediciones: Edicion) -> Borrador:
+        """Crea y edita sobre la misma base que estaba visible al abrir el editor."""
+        with self.almacen.transaccion():
+            estado = self.almacen.estado()
+            if estado != esperado:
+                raise ConflictoRevision(
+                    "Cambió el horario vigente o su configuración. Volvé a abrir la casilla desde la vista actual."
+                )
+            ahora = self.reloj()
+            borrador = self.almacen.crear(estado, ahora)
+            return self._guardar_ediciones(borrador, ahora, ediciones)
 
     def alta(self, persona: Persona) -> str:
         with self.almacen.transaccion():

@@ -23,6 +23,7 @@ class Hallazgo:
     franja: Intervalo | None = None
     esperado: int | None = None
     observado: int | None = None
+    fecha_operativa: date | None = None
 
 
 @dataclass(frozen=True)

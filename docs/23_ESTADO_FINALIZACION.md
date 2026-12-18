@@ -17,3 +17,11 @@ Pendientes al abrir la rama, B08–B18. Próximo control, ejecutar los vectores 
 ## B08 · frontera del motor
 
 `uv run --locked python -m pytest -q tests/unit/test_b08*` dio 44 aprobadas (solicitud y respuesta). El digest cubre los bytes originales, incluidos los ejemplos formateados. Se revisan correlación, capacidades, combinaciones de estado, niveles, referencias, métricas y diferencias materiales. La política de 08 se calcula sobre selecciones sin importar el solver. La proyección de reglas, el proceso y la aplicación transaccional aún requieren integración. Tras reanudación de Cloud se verificaron el directorio, Git y la suite focalizada, sin pérdida del árbol.
+
+## Integración inicial del motor y los servicios locales
+
+Último punto con suite base completa comprobada, 1e38ec9. Se incorporaron la captura y revalidación B05, el solver, el proceso aislado, la política histórica y la persistencia de los insumos aceptados. Esquema 4 para perfiles y 5 para evidencias y reclasificaciones. El test B06 verifica ahora la versión vigente del migrador en lugar de fijar 3. Se actualizó pytest de desarrollo por CVE-2025-71176.
+
+- La primera integración arrojó 12 fallos de 201 pruebas, por comprobaciones nuevas del contrato y un argumento de perfiles desalineado. Se ajustaron ambos. El siguiente intento de suite se interrumpió durante la colección por los formularios Qt aún en construcción.
+- 240 aprobadas con las unitarias y las de integración de búsqueda, proceso, configuración e intercambio seleccionadas. En otra ejecución, 36 aprobadas sobre equidad, historia, migraciones y B06. No sumar ambos conteos.
+- El instalador y los flujos de CI ingresan para ensayo temprano, sin aprobación de Windows todavía. Sigue la integración Qt de B10/B12–16, reensayo de copias con evidencia binaria, piloto automatizado y auditoría final.

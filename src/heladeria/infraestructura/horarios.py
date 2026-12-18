@@ -276,3 +276,38 @@ class HorariosSQLite:
         """, (restante.id, *parametros))
         cursor = sum(paso <= borrador.cursor for paso, in pasos)
         self.mover(restante, cursor, ahora)
+
+    def consumida(self, request_id: str) -> bool:
+        return self.con.execute(
+            "SELECT 1 FROM accepted_search WHERE request_id=?", (request_id,)
+        ).fetchone() is not None
+
+    def registrar_busqueda(self, request_id, draft_id, token, digest, input_bytes, result_json):
+        if not self.con.in_transaction or sha256(input_bytes).hexdigest() != digest:
+            raise ValueError("La evidencia debe corresponder al borrador de esta operación.")
+        if self.consumida(request_id):
+            raise ConflictoRevision("Ya se aceptó esta búsqueda. Revisá el borrador.")
+        self.con.execute(
+            "INSERT INTO accepted_search VALUES (?, ?, ?, ?, ?, ?)",
+            (request_id, draft_id, token, digest, input_bytes, result_json),
+        )
+
+    def correcciones(self, revision: str | None) -> dict:
+        # Si se sustituyó la asignación de origen, la corrección anterior deja de aplicar.
+        filas = self.con.execute("""
+            SELECT c.person_id, c.op_date, c.state, c.id FROM rotation_correction c
+            JOIN revision_cell r ON r.person_id=c.person_id AND r.op_date=c.op_date
+              AND r.origin_revision_id=c.revision_id
+            WHERE r.revision_id=? ORDER BY c.sequence
+        """, (revision,))
+        return {(p, date.fromisoformat(d)): (Casilla(p, date.fromisoformat(d), estado), identificador)
+                for p, d, estado, identificador in filas}
+
+    def registrar_correccion(self, origen, valor, fuente, ahora):
+        self.con.execute(
+            "INSERT INTO rotation_correction(id, revision_id, person_id, op_date, created_at, source, state) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (str(uuid4()), origen, valor.persona_id, valor.fecha_operativa.isoformat(),
+             _utc(ahora), fuente, valor.estado.value),
+        )
+        self.con.execute("UPDATE app_state SET input_epoch=input_epoch+1 WHERE singleton=1")

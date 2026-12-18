@@ -38,12 +38,14 @@ def _estado(conexion: sqlite3.Connection) -> dict:
     }
 
 
-def crear_respaldo(origen: Path, directorio: Path) -> Path:
+def crear_respaldo(origen: Path, directorio: Path, *, motivo: str = "pre-migracion") -> Path:
     """Genera y verifica el .hhbackup antes de que el migrador cambie el esquema.
 
     El migrador conserva BEGIN IMMEDIATE en su propia conexión. La copia lee
     una instantánea comprometida con otra conexión, incluso en modo journal DELETE.
     """
+    if motivo not in ("manual", "diaria", "pre-migracion", "pre-importacion", "pre-restauracion"):
+        raise ValueError("Tipo de respaldo inválido.")
     directorio.mkdir(parents=True, exist_ok=True, mode=0o700)
     with TemporaryDirectory(dir=directorio, prefix=".pre-migracion-") as temporal:
         imagen = Path(temporal) / "schedule.sqlite"
@@ -85,8 +87,11 @@ def crear_respaldo(origen: Path, directorio: Path) -> Path:
         # Publicar solo el contenedor completo, sin reemplazar una copia previa.
         with contenedor.open("r+b") as archivo:
             os.fsync(archivo.fileno())
-        destino = directorio / f"pre-migracion-v{estado['schemaVersion']}-{uuid4().hex}.hhbackup"
-        os.link(contenedor, destino)
+        destino = directorio / f"{motivo}-v{estado['schemaVersion']}-{uuid4().hex}.hhbackup"
+        if os.name == "nt":
+            os.rename(contenedor, destino)
+        else:
+            os.link(contenedor, destino)
         if hasattr(os, "O_DIRECTORY"):
             descriptor = os.open(directorio, os.O_RDONLY | os.O_DIRECTORY)
             try:

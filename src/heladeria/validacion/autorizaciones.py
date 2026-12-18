@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from heladeria.dominio.disponibilidad import Disponibilidad, Indisponibilidad
-from heladeria.dominio.francos import Casilla
+from heladeria.dominio.francos import Casilla, EstadoCasilla
 from heladeria.dominio.patrones import DiaLocal, Patron, materializar
 from heladeria.dominio.personas import Persona
 from heladeria.dominio.reglas import Regla, resolver_regla
@@ -45,9 +45,19 @@ class PatronesAutorizados:
 
 
 @dataclass(frozen=True)
+class EstadosAutorizados:
+    """Estados compatibles con las licencias y acuerdos de la fecha operativa."""
+
+    persona_id: str
+    fecha: date
+    permitidos: tuple[EstadoCasilla, ...]
+
+
+@dataclass(frozen=True)
 class Autorizaciones:
     fisicas: tuple[ReglaFisica, ...] = ()
     patrones: tuple[PatronesAutorizados, ...] = ()
+    estados: tuple[EstadosAutorizados, ...] = ()
 
 
 def _comprobar_franja(regla: ReglaFisica, jornada: Jornada) -> Iterator[Hallazgo]:
@@ -124,6 +134,15 @@ def comprobar_autorizaciones(
     casillas: tuple[Casilla, ...], personas: dict[str, Persona], autorizaciones: Autorizaciones,
 ) -> Iterator[Hallazgo]:
     """Recibe casillas efectivas con todos los vecinos físicos del intervalo consultado."""
+    por_clave = {(c.persona_id, c.fecha_operativa): c for c in casillas}
+    for regla in autorizaciones.estados:
+        casilla = por_clave.get((regla.persona_id, regla.fecha))
+        if casilla and casilla.estado not in regla.permitidos:
+            yield Hallazgo(
+                Estado.INCUMPLE, "estado.autorizado",
+                "La asignación contradice el franco, licencia o acuerdo de la fecha. Revisá Solicitudes y Personal.",
+                regla.persona_id, regla.fecha,
+            )
     for casilla in casillas:
         if casilla.jornada is None:
             continue

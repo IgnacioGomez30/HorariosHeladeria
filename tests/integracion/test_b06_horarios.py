@@ -311,7 +311,7 @@ def test_T22_migracion_v2_conserva_celdas_y_crea_cabeza_vacia(tmp_path, monkeypa
             revision = guardar_persona(con, A)
             materializada = guardar_asignacion(con, franco())
     with abrir_base(tmp_path, Modo.DEMO) as con:
-        assert con.execute("PRAGMA user_version").fetchone() == (3,)
+        assert con.execute("PRAGMA user_version").fetchone() == (len(base.MIGRACIONES),)
         assert HorariosSQLite(con).estado().configuracion == revision
         assert manual(con).vigente()[0] is None
         assert asignacion_por_id(con, materializada).casilla == franco()

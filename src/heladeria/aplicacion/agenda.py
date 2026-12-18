@@ -10,6 +10,7 @@ from heladeria.dominio.francos import Casilla
 from heladeria.dominio.personas import Persona, Rol
 from heladeria.dominio.tiempo import Intervalo, dia_civil, fecha_hora_local
 
+from .configuracion import ConfiguracionLocal
 from .horarios import (
     AlmacenHorarios, Borrador, Clave, ConflictoRevision, Edicion, EstadoAlmacen,
     Fijacion, Horarios, ResolverContexto, _minuto,
@@ -119,6 +120,7 @@ def _desfase_local(minuto: int) -> int:
 
 class AgendaSemanal(Horarios):
     almacen: AlmacenAgenda
+    configuracion: ConfiguracionLocal | None = None
 
     def __init__(
         self, almacen: AlmacenAgenda, resolver: ResolverContexto, reloj: Callable[[], datetime],
@@ -205,6 +207,9 @@ class AgendaSemanal(Horarios):
                     etiqueta, rol = primera_publicacion.etiqueta, primera_publicacion.rol
                 filas.append(FilaSemana(pid, etiqueta, rol, tuple(celdas), persona))
             filas.sort(key=lambda fila: (fila.rol is Rol.PROPIETARIO, fila.etiqueta.casefold(), fila.persona_id))
+            pendientes = self.pendientes_configuracion
+            if self.configuracion is not None:
+                pendientes = self.configuracion.pendientes(estado, fechas[0], fechas[-1] + timedelta(days=1))
             return Semana(
-                fechas[0], fechas, tuple(filas), estado, borrador, puede_rehacer, self.pendientes_configuracion,
+                fechas[0], fechas, tuple(filas), estado, borrador, puede_rehacer, pendientes,
             )

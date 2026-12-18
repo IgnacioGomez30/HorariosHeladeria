@@ -81,7 +81,43 @@ def crear_asignaciones(con: Connection) -> None:
     con.execute("CREATE INDEX block_time ON work_block (start_min, end_min)")
 
 
-MIGRACIONES = (crear_catalogo, crear_asignaciones, crear_horarios)
+def crear_politicas(con: Connection) -> None:
+    """Las altas y ediciones B04 también conservan las políticas del local."""
+    con.execute("""
+        CREATE TABLE local_policy (
+            revision_id TEXT PRIMARY KEY NOT NULL REFERENCES config_revision(id),
+            payload_json TEXT NOT NULL
+        )
+    """)
+    con.execute("""
+        CREATE TRIGGER local_policy_inherit AFTER INSERT ON config_revision
+        BEGIN
+            INSERT INTO local_policy (revision_id, payload_json)
+            SELECT NEW.id, payload_json FROM local_policy WHERE revision_id = NEW.parent_id;
+        END
+    """)
+
+
+def crear_evidencia(con: Connection) -> None:
+    con.execute("""
+        CREATE TABLE accepted_search (
+            request_id TEXT PRIMARY KEY NOT NULL, draft_id TEXT NOT NULL REFERENCES draft(id),
+            token TEXT NOT NULL, digest TEXT NOT NULL, input_bytes BLOB NOT NULL, result_json TEXT NOT NULL
+        )
+    """)
+    con.execute("""
+        CREATE TABLE rotation_correction (
+            sequence INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, revision_id TEXT NOT NULL,
+            person_id TEXT NOT NULL, op_date TEXT NOT NULL, created_at TEXT NOT NULL,
+            source TEXT NOT NULL CHECK (length(source) BETWEEN 1 AND 100),
+            state TEXT NOT NULL CHECK (state IN ('FIXED_OFF','ROTATING_OFF','ABSENCE')),
+            FOREIGN KEY (revision_id,person_id,op_date)
+                REFERENCES revision_cell(revision_id,person_id,op_date)
+        )
+    """)
+
+
+MIGRACIONES = (crear_catalogo, crear_asignaciones, crear_horarios, crear_politicas, crear_evidencia)
 
 
 ID_APLICACION = 0x48484C41  # HHLA, identificador del formato en la cabecera SQLite.
@@ -142,3 +178,14 @@ def verificar_base(conexion: Connection, modo: Modo, version: int) -> None:
                       "revision_lock", "schedule_event"):
             conexion.execute(f"SELECT * FROM {tabla} LIMIT 1").fetchone()
         conexion.execute("SELECT schedule_head_id FROM app_state").fetchone()
+    if version >= 4:
+        conexion.execute("SELECT revision_id, payload_json FROM local_policy LIMIT 1").fetchone()
+        if not conexion.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='local_policy_inherit'"
+        ).fetchone():
+            raise ErrorBase("Falta el mecanismo de herencia del perfil del local.")
+    if version >= 5:
+        conexion.execute("SELECT request_id, draft_id, token, digest, input_bytes, result_json "
+                         "FROM accepted_search LIMIT 1").fetchone()
+        conexion.execute("SELECT sequence, id, revision_id, person_id, op_date, state, source, created_at "
+                         "FROM rotation_correction LIMIT 1").fetchone()

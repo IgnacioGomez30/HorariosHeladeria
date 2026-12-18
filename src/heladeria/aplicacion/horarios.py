@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from typing import Protocol
 
 from heladeria.dominio.francos import Casilla, EstadoCasilla
-from heladeria.dominio.personas import Persona
+from heladeria.dominio.personas import Persona, Rol
 from heladeria.dominio.tiempo import Intervalo, dia_civil
 from heladeria.validacion import Estado, Hallazgo, Informe, ReglasValidacion, validar
 
@@ -361,3 +361,23 @@ class Horarios:
             if self.almacen.estado() != estado or self.almacen.borrador(borrador.id) != borrador:
                 raise ConflictoRevision("La base cambió durante la validación.")
             return self.almacen.publicar(solicitud, borrador, estado, anterior, nuevo, contexto, ahora)
+
+    def corregir_historia(self, esperado: EstadoAlmacen, valor: Casilla, fuente: str) -> None:
+        """Reclasifica una fecha libre pasada con procedencia sin reescribir el plan oficial."""
+        admisibles = {EstadoCasilla.FRANCO_FIJO, EstadoCasilla.FRANCO_ROTATIVO, EstadoCasilla.AUSENCIA}
+        if not fuente.strip() or not fuente.isprintable() or len(fuente) > 100:
+            raise ValueError("Identificá la constancia de la corrección en hasta 100 caracteres.")
+        with self.almacen.transaccion():
+            if self.almacen.estado() != esperado or not esperado.vigente:
+                raise ConflictoRevision("Cambió el horario de referencia. Volvé a abrir el historial.")
+            ahora = self.reloj()
+            if dia_civil(valor.fecha_operativa).fin > _minuto(ahora):
+                raise ValueError("Solo se corrigen fechas terminadas.")
+            clave = valor.persona_id, valor.fecha_operativa
+            original = self.almacen.presentacion(esperado.vigente, clave)
+            if (not original or original.rol != Rol.EMPLEADO or original.casilla.estado not in admisibles
+                    or valor.estado not in admisibles):
+                raise ValueError("Elegí un franco o ausencia de un empleado ya confirmado.")
+            efectiva = self.almacen.correcciones(esperado.vigente).get(clave, (original.casilla,))[0]
+            if valor != efectiva:
+                self.almacen.registrar_correccion(original.origen, valor, fuente.strip(), ahora)

@@ -123,6 +123,7 @@ def evaluar(datos: Mapping, elegidas: Mapping[str, str]) -> dict:
         opcion = next((o for o in c["choices"] if o["id"] == elegidas[clave]), None)
         _validar(opcion is not None, "UNKNOWN_CHOICE")
         s = opcion["selection"]
+        _validar(roles[p] != "EMPLOYEE" or s["kind"] != "UNASSIGNED", "UNASSIGNED_EMPLOYEE")
         for f in c["locks"]:
             _validar(f["value"] == s if f["mode"] == "DAY" else f["value"] in s["blocks"], "LOCK_CONFLICT")
         selecciones[p, dia] = s

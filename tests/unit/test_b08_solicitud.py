@@ -146,3 +146,56 @@ def test_T32_celdas_fijas_no_aceptan_base_distinta_y_reparacion_exige_base():
     celda["baseline"] = None
     with pytest.raises(ErrorContrato, match="necesita la base"):
         verificar_solicitud(datos)
+
+
+def test_T28_reparacion_exige_exterior_fijo():
+    datos = solicitud("repair")
+    datos["model"]["cells"][0]["scope"] = "WITNESS"
+    with pytest.raises(ErrorContrato, match="testigos"):
+        verificar_solicitud(datos)
+
+
+def test_T39_falta_cobertura_aunque_haya_declaracion_de_capacidad():
+    datos = solicitud()
+    datos["model"]["coverage"] = []
+    with pytest.raises(ErrorContrato, match="cobertura"):
+        verificar_solicitud(datos)
+
+
+@pytest.mark.parametrize("campo", ["idealTotal", "preferencePenalty", "min", "max"])
+def test_T32_desbordamiento_en_parametros_de_busqueda(campo):
+    datos = solicitud()
+    modelo = datos["model"]
+    if campo == "idealTotal":
+        modelo["coverage"][0][campo] = 2**61
+    elif campo == "preferencePenalty":
+        datos["requires"].append("preferences-v1")
+        modelo["cells"][0]["choices"][0][campo] = 2**62
+    else:
+        datos["requires"].append("bounds-v1")
+        modelo["bounds"].append({"ruleId": "gap", "measure": "OTHER_COUNT", "constant": 0,
+                                 "terms": [], campo: 2**62 if campo == "max" else -(2**62)})
+    with pytest.raises(ErrorContrato, match="rango entero"):
+        verificar_solicitud(datos)
+
+
+def test_T26_distintos_grupos_permitidos_sin_duplicar_oportunidad_de_un_sabado():
+    datos = solicitud()
+    modelo = datos["model"]
+    datos["requires"].append("fairness-v1")
+    modelo["sources"].append({"id": "meta", "kind": "FAIRNESS", "revisionId": "version-1"})
+    miembros = []
+    modelo["fairness"].append({
+        "ruleId": "meta", "targetMonth": "2027-02", "windowMonths": 2, "monthlyGoal": 2,
+        "debtCapUnits": 40, "weekendDays": ["SAT", "SUN"], "creditMode": "ANY",
+        "creditKinds": ["ROTATING_OFF"], "calendarDayFree": False, "members": miembros,
+    })
+    for indice, sabado in enumerate(("2027-01-02", "2027-01-23")):
+        miembros.append({"personId": "demo-A", "group": f"g{indice}", "month": "2027-01",
+                         "eligible": [{"saturday": sabado, "eligibleDays": [sabado]}]})
+        modelo["history"].append({"personId": "demo-A", "day": sabado, "revisionId": "version-1",
+                                  "selection": {"kind": "ROTATING_OFF", "blocks": []}})
+    verificar_solicitud(datos)
+    miembros[1]["eligible"] = miembros[0]["eligible"]
+    with pytest.raises(ErrorContrato, match="sábado único"):
+        verificar_solicitud(datos)

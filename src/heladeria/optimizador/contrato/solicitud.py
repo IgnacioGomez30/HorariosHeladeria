@@ -135,22 +135,27 @@ def _celdas(datos, personas, fuentes, contexto, editable):
             _exigir(editable[0] <= fecha < editable[1], "Una celda editable queda fuera del alcance.")
         rol = personas[persona]["role"]
         opciones = _indice(celda["choices"], "id", "opciones de una celda")
-        elecciones = {}
+        elecciones = set()
+        firmas = set()
         for opcion in opciones.values():
             seleccion = _seleccion(opcion["selection"], rol)
-            _exigir(seleccion not in elecciones,
-                    "Una celda tiene candidatos semánticamente equivalentes.")
-            elecciones[seleccion] = opcion
+            firma = seleccion, frozenset(opcion["sourceIds"]), opcion["preferencePenalty"]
+            _exigir(firma not in firmas, "Una celda tiene candidatos semánticamente equivalentes.")
+            firmas.add(firma)
+            elecciones.add(seleccion)
             _referencias(opcion["sourceIds"], fuentes, "fuentes de una opción")
             por_eleccion[identificador, opcion["id"]] = opcion
         base = _seleccion(celda["baseline"], rol) if celda["baseline"] is not None else None
         if alcance == "FIXED":
-            _exigir(base is not None and elecciones.keys() == {base},
+            _exigir(base is not None and len(opciones) == 1 and elecciones == {base},
                     "Una celda fija requiere una única opción idéntica a la base.")
-        if datos["operation"] == "REPAIR" and alcance == "EDIT":
+        if datos["operation"] == "REPAIR":
+            _exigir(alcance != "WITNESS", "Una reparación no admite testigos provisionales.")
             _exigir(base is not None, "Una reparación necesita la base de cada celda editable.")
         _fijaciones(celda["locks"], rol, fuentes, base, elecciones, alcance)
         por_fecha[clave] = celda, base
+    _exigir(sum(o["preferencePenalty"] for o in por_eleccion.values()) <= MAX_ENTERO,
+            "La penalización excede el rango entero admitido.")
     return por_fecha, por_eleccion
 
 
@@ -176,6 +181,8 @@ def _limites(modelo, fuentes, opciones):
         _regla(fila, fuentes, "límite")
         _exigir(any(campo in fila for campo in ("min", "max", "targetMinutes")),
                 "El límite requiere al menos una cota o una meta.")
+        _exigir(all(abs(fila.get(cota, 0)) <= MAX_ENTERO for cota in ("min", "max")),
+                "Una cota excede el rango entero admitido.")
         _exigir(fila.get("min", -MAX_ENTERO) <= fila.get("max", MAX_ENTERO),
                 "El mínimo del límite supera al máximo.")
         if "targetMinutes" in fila:
@@ -197,7 +204,10 @@ def _limites(modelo, fuentes, opciones):
 
 
 def _restricciones_fisicas(modelo, contexto, personas, fuentes):
+    _exigir(modelo["coverage"], "Falta declarar la cobertura, incluso si el mínimo es cero.",
+            "INCOMPLETE_CONTEXT")
     franjas = defaultdict(list)
+    maximo = 0
     for fila in modelo["coverage"]:
         _regla(fila, fuentes, "cobertura")
         tramo = intervalo(fila["window"])
@@ -205,6 +215,8 @@ def _restricciones_fisicas(modelo, contexto, personas, fuentes):
         _referencias(elegibles, personas, "padrón de cobertura")
         _exigir(fila["idealTotal"] >= max(fila["minEmployees"], fila["minTotal"]),
                 "El ideal de cobertura es menor que un mínimo.")
+        maximo += fila["idealTotal"] * (tramo.fin - tramo.inicio)
+        _exigir(maximo <= MAX_ENTERO, "El déficit ideal excede el rango entero admitido.")
         franjas[frozenset(elegibles)].append(tramo)
     for grupo in franjas.values():
         _exigir(all(a.fin <= b.inicio for a, b in pairwise(sorted(grupo))),
@@ -236,6 +248,8 @@ def _equidad(modelo, personas, fuentes, celdas, historia):
     _exigir(len(meses_objetivo) <= 1, "Las reglas de equidad requieren un mes objetivo común.")
     miembros = set()
     oportunidades = set()
+    maximo = 0
+    todas = celdas.keys() | historia.keys()
     for fila in modelo["fairness"]:
         _regla(fila, fuentes, "equidad")
         objetivo = _mes(fila["targetMonth"])
@@ -257,6 +271,9 @@ def _equidad(modelo, personas, fuentes, celdas, historia):
             _exigir(0 <= meses_atras <= fila["windowMonths"],
                     "La membresía de equidad queda fuera de la ventana histórica.")
             miembros.add(clave)
+            if not meses_atras and miembro["eligible"]:
+                maximo += fila["monthlyGoal"] * 20 + fila["debtCapUnits"]
+                _exigir(maximo <= MAX_ENTERO, "La suma de deudas excede el rango entero admitido.")
             for oportunidad in miembro["eligible"]:
                 sabado = _dia(oportunidad["saturday"])
                 clave_oportunidad = persona, sabado
@@ -271,7 +288,7 @@ def _equidad(modelo, personas, fuentes, celdas, historia):
                 if fila["creditMode"] == "ALL":
                     _exigir(set(fechas) == fin_de_semana,
                             "El modo ALL requiere todos los días del fin de semana.")
-                conocidas = historia.keys() if meses_atras else celdas.keys() | historia.keys()
+                conocidas = historia.keys() if meses_atras else todas
                 _exigir(all((persona, fecha) in conocidas for fecha in fechas),
                         "Falta evidencia de los días declarados elegibles.", "INCOMPLETE_CONTEXT")
 

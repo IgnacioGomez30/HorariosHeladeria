@@ -72,15 +72,19 @@ def _alternativas(entrada, planes, estado):
     for i, plan in enumerate(planes):
         valores, selecciones = _plan(entrada, plan, i == 0 and estado == "OPTIMAL")
         if i == 0:
-            _exigir(plan["profile"] == opciones["profiles"][0])
+            _exigir(plan["profile"] == ("BALANCED" if "BALANCED" in opciones["profiles"] else opciones["profiles"][0]))
             referencia = valores
         else:
             for k, tolerancia in zip(F, opciones["fairnessToleranceUnits"], strict=True):
                 _exigir(valores[k] <= referencia[k] + tolerancia)
-        for anterior in previas:
+        for otras, anterior in previas:
+            diferencias = {k for k in valores if valores[k] != otras[k]}
+            if diferencias:
+                _exigir(any(valores[k] < otras[k] for k in diferencias)
+                        and any(valores[k] > otras[k] for k in diferencias), "DOMINATED_PLAN")
             _exigir(any(material(anterior[c], selecciones[c], opciones["minMaterialMinutes"])
                         for c in visibles), "DUPLICATE_PLAN")
-        previas.append(selecciones)
+        previas.append((valores, selecciones))
 
 
 def verificar_respuesta(solicitud: bytes, respuesta: bytes) -> Respuesta:

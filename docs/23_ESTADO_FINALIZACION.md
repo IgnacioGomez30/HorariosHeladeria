@@ -13,3 +13,7 @@ Base estable `1e38ec955ac36a4ea3569400ff509e6a3171e7c3` de main, PR #5. PR #4 de
 Para B08 se agrega jsonschema 4.26.0 (MIT) para Draft 2020-12 local. B09 usa OR-Tools 9.15.6755 (Apache 2.0) en el motor. Para B17 se separa PyInstaller 6.22.3 (GPL con excepción de distribución) en el grupo distribucion. Se conservan Python 3.12, tzdata y PySide6. La versión técnica del paquete 1.0.0 identifica la compilación candidata, sin implicar aprobación operativa. Entorno resuelto con uv lock y sincronizado con uv sync --locked.
 
 Pendientes al abrir la rama, B08–B18. Próximo control, ejecutar los vectores de contrato 1.0, rechazo de entradas y salidas inválidas y verificación independiente antes de aceptar resultados. P01–P12 y el piloto real requieren evidencia del local.
+
+## B08 · frontera del motor
+
+`uv run --locked python -m pytest -q tests/unit/test_b08*` dio 44 aprobadas (solicitud y respuesta). El digest cubre los bytes originales, incluidos los ejemplos formateados. Se revisan correlación, capacidades, combinaciones de estado, niveles, referencias, métricas y diferencias materiales. La política de 08 se calcula sobre selecciones sin importar el solver. La proyección de reglas, el proceso y la aplicación transaccional aún requieren integración. Tras reanudación de Cloud se verificaron el directorio, Git y la suite focalizada, sin pérdida del árbol.

@@ -1,13 +1,39 @@
-name: Ensayo Qt en Windows
+name: Pruebas Linux y Windows
 
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          version: '0.13.9'
+          enable-cache: false
+      - run: |
+          uv python install 3.12.14
+          uv sync --locked --managed-python
+      - name: Ejecutar suite sin red
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          uv --version
+          uname -m
+          sudo --preserve-env=HOME,QT_QPA_PLATFORM unshare --net \
+            --setuid "$(id -u)" --setgid "$(id -g)" \
+            "$(command -v uv)" run --offline --locked --managed-python python -m pytest -q
   qt-windows:
     runs-on: windows-2025
     timeout-minutes: 12

@@ -1,0 +1,48 @@
+name: Instalador Windows x64
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  instalador:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          version: '0.13.9'
+          enable-cache: false
+      - name: Instalar dependencias fijadas de distribución
+        run: |
+          uv python install 3.12.14
+          uv sync --locked --managed-python --group distribucion
+      - name: Construir instalador
+        run: ./distribucion/construir.ps1 -Salida dist
+      - name: Construir desde la revisión anterior B07
+        run: |
+          $anterior = Join-Path $env:RUNNER_TEMP "horarios-b07"
+          $archivo = "$anterior.zip"
+          git archive --format=zip --output=$archivo 4fc7e7734b5a938fc3d62a3afeca70fc57aa8b2d
+          Expand-Archive -LiteralPath $archivo -DestinationPath $anterior
+          ./distribucion/construir.ps1 -Salida anterior -Version 0.1.0 -CodigoAnterior $anterior
+      - name: Instalación, arranque, motor, actualización y desinstalación sin red
+        run: |
+          $actual = Get-ChildItem -LiteralPath dist -Filter '*.exe'
+          $previo = Get-ChildItem -LiteralPath anterior -Filter '*.exe'
+          ./distribucion/probar.ps1 -Instalador $actual.FullName -Anterior $previo.FullName -CodigoAnterior (Join-Path $env:RUNNER_TEMP "horarios-b07")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: HorariosHeladeria-Windows-x64
+          path: |
+            dist/*.exe
+            dist/*.sha256
+          if-no-files-found: error

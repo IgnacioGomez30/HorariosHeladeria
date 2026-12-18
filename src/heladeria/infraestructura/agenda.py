@@ -7,14 +7,17 @@ from pathlib import Path
 from sqlite3 import Error as ErrorSQLite
 
 from heladeria.aplicacion.agenda import AgendaSemanal, ErrorPersistencia, PresentacionPublicada
+from heladeria.aplicacion.configuracion import ConfiguracionLocal, DatosLocales
 from heladeria.aplicacion.horarios import Calendario, Clave, ContextoManual, EstadoAlmacen, ResolverContexto
 from heladeria.dominio.personas import Persona
 from heladeria.dominio.tiempo import Intervalo, dia_civil
 from heladeria.validacion import ReglasValidacion
 from heladeria.validacion.cobertura import Cobertura, Demanda
 
+from .archivos import ArchivosSQLite
 from .base import ErrorBase, Modo, abrir_base
 from .horarios import HorariosSQLite
+from .configuracion import PerfilSQLite
 from .repositorios import guardar_persona
 
 
@@ -26,7 +29,7 @@ _PENDIENTES_REAL = (
 )
 
 
-class AgendaSQLite(HorariosSQLite):
+class AgendaSQLite(PerfilSQLite, HorariosSQLite):
     @contextmanager
     def transaccion(self) -> Iterator[None]:
         try:
@@ -73,20 +76,18 @@ def abrir_agenda(
             ) from exc
 
         def resolver(estado: EstadoAlmacen, desde: date, hasta: date, calendario: Calendario) -> ContextoManual:
-            if modo is Modo.REAL:
-                return ContextoManual(None, False)
             if resolver_demo is not None:
                 return resolver_demo(estado, desde, hasta, calendario)
-            reglas_existentes = con.execute(
-                "SELECT 1 FROM config_member m JOIN config_item_version v ON v.id = m.item_version_id "
-                "WHERE m.config_revision_id = ? AND v.kind <> 'PERSON' LIMIT 1",
-                (estado.configuracion,),
-            ).fetchone()
-            if reglas_existentes:
+            if modo is Modo.REAL or agenda.almacen.datos(estado.configuracion) != DatosLocales():
+                return agenda.configuracion.resolver_manual(estado, desde, hasta, calendario)
+            if agenda.almacen.otras_reglas(estado.configuracion):
                 return ContextoManual(None, True)
             return _perfil_demo(desde, hasta)
 
-        yield AgendaSemanal(
+        agenda = AgendaSemanal(
             AgendaSQLite(con), resolver, reloj if reloj is not None else lambda: datetime.now(UTC),
             modo=modo.value, pendientes_configuracion=_PENDIENTES_REAL if modo is Modo.REAL else (),
         )
+        agenda.archivos = ArchivosSQLite(agenda, raiz, con)
+        agenda.configuracion = ConfiguracionLocal(agenda.almacen, modo is Modo.DEMO, agenda.hoy)
+        yield agenda

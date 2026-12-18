@@ -90,9 +90,17 @@ def abrir_base(raiz: Path, modo: Modo) -> Iterator[sqlite3.Connection]:
     modo = Modo(modo)
     ruta = ruta_base(raiz, modo)
     ruta.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    from .recuperacion import MARCA, resolver_interrupcion
+
     with _escritor_exclusivo(ruta.parent / "escritor.lock"):
+        pendiente = (ruta.parent / MARCA).exists()
+        if pendiente and not ruta.exists():
+            raise ErrorBase("Falta la base de una restauración pendiente. No se creará una base vacía.")
         with closing(sqlite3.connect(ruta, timeout=3)) as conexion:
             try:
+                if pendiente:
+                    conexion.execute("PRAGMA trusted_schema=OFF")
+                    resolver_interrupcion(ruta, conexion, modo)
                 _preparar(conexion, ruta, modo)
             except (sqlite3.Error, OSError) as exc:
                 raise ErrorBase(f"No se pudo preparar el almacén {modo.value}: {exc}") from exc
